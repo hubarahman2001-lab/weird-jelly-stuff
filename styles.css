@@ -32,8 +32,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50% 50%
 .shake:active{transform:scale(.96)}
 #dock{position:fixed;left:50%;bottom:max(46px,calc(env(safe-area-inset-bottom) + 38px));transform:translateX(-50%);display:flex;gap:10px;padding:9px;border-radius:30px 30px 8px 30px;background:rgba(255,255,255,.55);backdrop-filter:blur(14px);box-shadow:0 16px 36px -16px rgba(0,0,0,.35),inset 0 0 0 1.5px rgba(255,255,255,.75)}
 .d{position:relative;width:62px;height:62px;border-radius:22px 22px 6px 22px;display:flex;align-items:center;justify-content:center;transition:transform .35s cubic-bezier(.32,.72,0,1),background .25s}
-.d svg{width:42px;height:42px;transition:transform .35s cubic-bezier(.32,.72,0,1)}
-.d:hover svg{transform:scale(1.1) rotate(-4deg)}
+.d svg{width:42px;height:42px;transition:transform .35s cubic-bezier(.32,.72,0,1)}@media (hover:hover) and (pointer:fine){.d:hover svg{transform:scale(1.1) rotate(-4deg)}}
 .d.on{background:var(--acc);transform:translateY(-8px);box-shadow:0 14px 22px -10px var(--acc)}
 .d.on svg{transform:scale(1.08)}
 footer{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));text-align:center;font-size:12px;opacity:.7}footer a{color:inherit;font-weight:700}
@@ -65,3 +64,8 @@ body.night #panel{background:rgba(18,22,70,.6)}body.night .seg button,body.night
 .act{padding:9px 6px;font-size:12px;flex:1 1 60px}.seg button{padding:9px 4px}
 
 /* a11y baseline */:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 4px #111}
+
+/* tool-book floors (Charles design principles): 44px touch targets, 12px text, 16px inputs */
+#tPoke{min-height:44px;}
+#tKnife{min-height:44px;}
+#tPull{min-height:44px;}
