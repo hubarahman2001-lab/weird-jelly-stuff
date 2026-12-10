@@ -63,3 +63,5 @@ body.night #panel{background:rgba(18,22,70,.6)}body.night .seg button,body.night
 @media(max-width:640px){.d{width:40px;height:40px;border-radius:15px 15px 5px 15px}.d svg{width:30px;height:30px}#dock{gap:4px;padding:7px}}
 .seg button{font-size:12px;gap:4px}
 .act{padding:9px 6px;font-size:12px;flex:1 1 60px}.seg button{padding:9px 4px}
+
+/* a11y baseline */:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 4px #111}
