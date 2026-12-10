@@ -72,3 +72,5 @@ body.night #panel{background:rgba(18,22,70,.6)}body.night .seg button,body.night
 
 /* no visible scroll bars (scrolling still works) */
 *{scrollbar-width:none}*::-webkit-scrollbar{display:none}
+
+footer a{display:inline-block;min-height:44px;line-height:44px}
