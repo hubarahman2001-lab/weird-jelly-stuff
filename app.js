@@ -15,8 +15,9 @@ const camera=new THREE.PerspectiveCamera(38,1,.1,100);
 const key=new THREE.DirectionalLight(0xffffff,1.6);key.position.set(-3,5,4);scene.add(key);
 const rim=new THREE.DirectionalLight(0xffffff,1.1);rim.position.set(4,2,-4);scene.add(rim);
 let FIT={w:3.4,h:2.6,el:.1};
+let slow=false,showMesh=false,night=false,zoom=1,boost=0,cuts=0;
 function fit(){const w=innerWidth,h=innerHeight,asp=w/h,th=Math.tan(camera.fov*Math.PI/360);
-  const d=Math.max(FIT.w/(2*th*asp),FIT.h/(2*th))*(asp<.8?1.35:1.8),el=FIT.el;camera.position.set(0,d*Math.sin(el)+.25,d*Math.cos(el));camera.lookAt(0,-.15-(asp<.8?.25:0),0);}
+  const d=Math.max(FIT.w/(2*th*asp),FIT.h/(2*th))*(asp<.8?1.35:1.8)*zoom,el=FIT.el;camera.position.set(0,d*Math.sin(el)+.25,d*Math.cos(el));camera.lookAt(0,-.15-(asp<.8?.25:0),0);}
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();fit();}
 addEventListener('resize',resize);resize();
 // soft shadow under the jelly
@@ -35,18 +36,33 @@ const jmat=(o={})=>new THREE.MeshPhysicalMaterial({vertexColors:true,transparent
 class Jelly{
   constructor(geo,o){this.o=Object.assign({k:40,kn:60,c:2.4,wave:null,kv:null},o);this.geo=prep(geo);const p=this.geo.attributes.position,n=this.n=p.count;
     this.base=new Float32Array(p.array);this.d=new Float32Array(n*3);this.v=new Float32Array(n*3);this.kv=new Float32Array(n).fill(1);if(this.o.kv)for(let i=0;i<n;i++)this.kv[i]=this.o.kv(this.base[i*3],this.base[i*3+1],this.base[i*3+2]);
-    const idx=this.geo.index.array,sets=Array.from({length:n},()=>new Set());for(let i=0;i<idx.length;i+=3){const a=idx[i],b=idx[i+1],c=idx[i+2];sets[a].add(b).add(c);sets[b].add(a).add(c);sets[c].add(a).add(b);}
-    this.off=new Uint32Array(n+1);let tot=0;for(let i=0;i<n;i++){this.off[i]=tot;tot+=sets[i].size;}this.off[n]=tot;this.nb=new Uint32Array(tot);let q=0;for(let i=0;i<n;i++)for(const j of sets[i])this.nb[q++]=j;
+    this.loose=new Uint8Array(n);this.buildAdj();
     this.mesh=new THREE.Mesh(this.geo,this.o.mat);this.mesh.frustumCulled=false;this.mesh.userData.jelly=this;this.mesh.renderOrder=this.o.order||0;
     this.geo.computeBoundingSphere();this.geo.boundingSphere.radius*=1.6;this.f=[0,0,0];this.tmp=new Float32Array(n*3);}
+  buildAdj(){const n=this.n,idx=this.geo.index.array,sets=Array.from({length:n},()=>new Set());for(let i=0;i<idx.length;i+=3){const a=idx[i],b=idx[i+1],c=idx[i+2];sets[a].add(b).add(c);sets[b].add(a).add(c);sets[c].add(a).add(b);}
+    this.off=new Uint32Array(n+1);let tot=0;for(let i=0;i<n;i++){this.off[i]=tot;tot+=sets[i].size;}this.off[n]=tot;this.nb=new Uint32Array(tot);let q=0;for(let i=0;i<n;i++)for(const j of sets[i])this.nb[q++]=j;}
+  // slice along a screen-space line; pieces on the falling side drop away
+  cut(x0,y0,x1,y1,cam){const n=this.n,mw=this.mesh.matrixWorld,sx=new Float32Array(n),sy=new Float32Array(n),v=new THREE.Vector3(),W=innerWidth,H=innerHeight;
+    for(let i=0;i<n;i++){v.set(this.base[i*3]+this.d[i*3],this.base[i*3+1]+this.d[i*3+1],this.base[i*3+2]+this.d[i*3+2]).applyMatrix4(mw).project(cam);sx[i]=(v.x*.5+.5)*W;sy[i]=(-v.y*.5+.5)*H;}
+    const dx=x1-x0,dy=y1-y0,L2=dx*dx+dy*dy,len=Math.sqrt(L2),cr=i=>dx*(sy[i]-y0)-dy*(sx[i]-x0),sd=new Float32Array(n);for(let i=0;i<n;i++)sd[i]=cr(i);
+    const crosses=(a,b)=>{const A=sd[a],B=sd[b];if(A*B>=0)return false;const r=A/(A-B),px=sx[a]+r*(sx[b]-sx[a])-x0,py=sy[a]+r*(sy[b]-sy[a])-y0,t=(px*dx+py*dy)/L2;return t>=0&&t<=1;};
+    const idx=this.geo.index.array,keep=[];let cutN=0;for(let i=0;i<idx.length;i+=3){const a=idx[i],b=idx[i+1],c=idx[i+2];if(crosses(a,b)||crosses(b,c)||crosses(c,a))cutN++;else keep.push(a,b,c);}
+    if(!cutN)return false;this.geo.setIndex(new THREE.BufferAttribute(new Uint32Array(keep),1));this.buildAdj();
+    // find the separate pieces
+    const par=new Int32Array(n);for(let i=0;i<n;i++)par[i]=i;const fd=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;};
+    for(let i=0;i<keep.length;i+=3){const a=fd(keep[i]),b=fd(keep[i+1]),c=fd(keep[i+2]);par[b]=a;par[c]=a;}
+    const comp=new Map();for(let i=0;i<n;i++){if(this.off[i+1]===this.off[i])continue;const r=fd(i);let c=comp.get(r);if(!c){c={s:0,n:0,ids:[]};comp.set(r,c);}c.s+=sd[i];c.n++;c.ids.push(i);}
+    const nx=-dy/len,ny=dx/len,fall=Math.abs(ny)>.25?Math.sign(ny):Math.sign(nx)||1;let onFall=0,total=0;comp.forEach(c=>{total++;if(c.s/c.n*fall>0||c.n<14)onFall++;});
+    comp.forEach(c=>{const side=Math.sign(c.s/c.n);const drop=(side*fall>0||c.n<14)&&onFall<total;for(const i of c.ids){if(drop)this.loose[i]=1;const push=(drop?1:-1)*.9;this.v[i*3]+=nx*push*(side>0?1:-1)*(drop?1:1)*0+((side>0?1:-1)*nx*2.2);this.v[i*3+1]+=(side>0?1:-1)*(-ny)*2.2*0+((side>0?1:-1)*(-ny)*2.2);}});
+    return true;}
   nearest(x,y,z){let b=0,bd=1e9;for(let i=0;i<this.n;i++){const dx=this.base[i*3]-x,dy=this.base[i*3+1]-y,dz=this.base[i*3+2]-z,d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;b=i;}}return b;}
   poke(wp,dw,amp,rad,dt){const inv=new THREE.Matrix4().copy(this.mesh.matrixWorld).invert(),lp=wp.clone().applyMatrix4(inv),ld=dw.clone().transformDirection(inv),R2=rad*rad,{base,d,v}=this,s=dt?amp*dt:amp;
     for(let i=0;i<this.n;i++){const x=base[i*3]+d[i*3]-lp.x,y=base[i*3+1]+d[i*3+1]-lp.y,z=base[i*3+2]+d[i*3+2]-lp.z,q=(x*x+y*y+z*z)/R2;if(q>4)continue;const w=Math.exp(-q*1.6)*s;v[i*3]+=ld.x*w;v[i*3+1]+=ld.y*w;v[i*3+2]+=ld.z*w;}}
   kick(a){for(let i=0;i<this.n*3;i++)this.v[i]+=(Math.random()-.5)*a;}
-  step(dt,t,ks,cs,ext){const {k,kn,c,wave}=this.o,{base,d,v,off,nb,kv,f}=this,K=k*ks,KN=kn*ks,CC=c*cs;
+  step(dt,t,ks,cs,ext){const {k,kn,c,wave}=this.o,{base,d,v,off,nb,kv,f,loose}=this,K=k*ks,KN=kn*ks,CC=c*cs;
     for(let i=0;i<this.n;i++){const ix=i*3,deg=off[i+1]-off[i];let sx=0,sy=0,sz=0;for(let j=off[i];j<off[i+1];j++){const m=nb[j]*3;sx+=d[m];sy+=d[m+1];sz+=d[m+2];}
       sx=deg?sx/deg-d[ix]:0;sy=deg?sy/deg-d[ix+1]:0;sz=deg?sz/deg-d[ix+2]:0;
-      let ax=-K*kv[i]*d[ix]-CC*v[ix]+KN*sx-ext[0],ay=-K*kv[i]*d[ix+1]-CC*v[ix+1]+KN*sy-ext[1],az=-K*kv[i]*d[ix+2]-CC*v[ix+2]+KN*sz-ext[2];
+      const ls=loose[i]?0:1,cc=loose[i]?CC*.25:CC,kk=K*kv[i]*ls;let ax=-kk*d[ix]-cc*v[ix]+KN*sx-ext[0],ay=-kk*d[ix+1]-cc*v[ix+1]+KN*sy-ext[1]-(ls?0:16),az=-kk*d[ix+2]-cc*v[ix+2]+KN*sz-ext[2];
       if(wave){f[0]=f[1]=f[2]=0;wave(base[ix],base[ix+1],base[ix+2],t,f);ax+=f[0];ay+=f[1];az+=f[2];}
       v[ix]+=ax*dt;v[ix+1]+=ay*dt;v[ix+2]+=az*dt;}
     for(let i=0;i<this.n*3;i++)d[i]+=v[i]*dt;}
@@ -77,7 +93,7 @@ function buildMelon(P){
   colorize(inner,(x,y,z)=>{const n=Math.sin(x*13)*Math.sin(y*13+1.3)*Math.sin(z*13+2.1),r=Math.hypot(x/1.33,y/1.04,z/1.04);let c=mixc(F,F2,sm(.2,.95,r)*.55+Math.sin(x*5+y*3)*.06);return mixc(c,S,sm(.5,.62,n));});
   const po=new Jelly(outer,{mat:jmat({opacity:1,env:1,sh:0}),k:30,kn:70,c:2.2,order:2}),pi=new Jelly(inner,{mat:jmat({opacity:.98,rough:.25,env:.7,emissive:P.fl,ei:.3,sh:0}),k:24,kn:60,c:2,order:1});
   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.06,.1,.3,10),new THREE.MeshStandardMaterial({color:0x5c8a1f,roughness:.6}));
-  return{parts:[pi,po],anchors:[anchor(po,0,1.2,0,stem,[0,.1,0])],extra:[stem],size:[3.3,2.7],el:.12,idle:(t,g)=>{g.position.y=Math.sin(t*1.4)*.05;},sound:140,mass:'Mass 2.8 kg'};
+  return{parts:[pi,po],anchors:[anchor(po,0,1.2,0,stem,[0,.1,0])],extra:[stem],acts:[['Squash',()=>{cur.parts.forEach(p=>{for(let i=0;i<p.n;i++)p.v[i*3+1]-=p.base[i*3+1]>0?7:2;});R.vel.y=-3;boing(120,.14);}],['Roll',()=>{yawV=.35;cur.parts.forEach(p=>p.kick(5));boing(220,.08);}]],size:[3.3,2.7],el:.12,idle:(t,g)=>{g.position.y=Math.sin(t*1.4)*.05;},sound:140,mass:'Mass 2.8 kg'};
 }
 function buildShark(P){
   const U=140,V=40,pos=[],idx=[],T=C(P.top),B=C(P.bot),FN=C(P.fin),dark=C('#173a73'),col=[];
@@ -97,10 +113,10 @@ function buildShark(P){
   fin(.3,.85,1,.09,.35,.55,-.28,.34,.95,.45,-1);     // pec left
   fin(.3,.85,1,.09,.35,.55,-.28,-.34,-.95,.45,-1);   // pec right
   fin(.14,.3,1,.07,.4,-.6,-.4,0,0,0,-1);             // little belly fin
-  const mb=jmat({opacity:.9,env:1.1,sh:0}),pb=new Jelly(body,{mat:mb,k:34,kn:70,c:2.3,wave:(x,y,z,t,f)=>{const w=sm(.9,-1.7,x);f[2]=7*w*w*Math.sin(3.4*t-x*2.1);f[0]=1.5*w*Math.sin(6.8*t-x*2);}});
-  const pf=new Jelly(mergeGeometries(fins.map(g=>{const q=g.index?g.toNonIndexed():g;for(const n of['uv','normal'])if(q.attributes[n])q.deleteAttribute(n);return q;})),{mat:jmat({opacity:.88,env:1,sh:0}),k:55,kn:70,c:2.6,wave:(x,y,z,t,f)=>{const w=sm(-.8,-1.8,x);f[2]=9*w*Math.sin(3.4*t-x*2.1);}});
+  const mb=jmat({opacity:.9,env:1.1,sh:0}),pb=new Jelly(body,{mat:mb,k:34,kn:70,c:2.3,wave:(x,y,z,t,f)=>{const w=sm(.9,-1.7,x);const bb=1+boost*2.2;f[2]=7*bb*w*w*Math.sin(3.4*t-x*2.1);f[0]=1.5*bb*w*Math.sin(6.8*t-x*2);}});
+  const pf=new Jelly(mergeGeometries(fins.map(g=>{const q=g.index?g.toNonIndexed():g;for(const n of['uv','normal'])if(q.attributes[n])q.deleteAttribute(n);return q;})),{mat:jmat({opacity:.88,env:1,sh:0}),k:55,kn:70,c:2.6,wave:(x,y,z,t,f)=>{const w=sm(-.8,-1.8,x);f[2]=9*(1+boost*2.2)*w*Math.sin(3.4*t-x*2.1);}});
   const eyeM=new THREE.MeshStandardMaterial({color:0x07101f,roughness:.15,metalness:.2}),e1=new THREE.Mesh(new THREE.SphereGeometry(.085,16,12),eyeM),e2=e1.clone();
-  return{parts:[pb,pf],anchors:[anchor(pb,1.15,.14,.34,e1),anchor(pb,1.15,.14,-.34,e2)],extra:[e1,e2],size:[4,2.3],el:.14,idle:(t,g)=>{g.position.y=Math.sin(t*1.2)*.07;g.rotation.y+=0;},sound:190};
+  return{parts:[pb,pf],anchors:[anchor(pb,1.15,.14,.34,e1),anchor(pb,1.15,.14,-.34,e2)],extra:[e1,e2],acts:[['Swish',()=>{boost=1.6;boing(260,.08);}],['Bite',()=>{const pt=new THREE.Vector3(1.7,0,0);cur.parts[0].mesh.localToWorld(pt);const d=new THREE.Vector3(-1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);cur.parts.forEach(p=>p.poke(pt,d,14,.7));boing(90,.16);}]],size:[4,2.3],el:.14,idle:(t,g)=>{g.position.y=Math.sin(t*1.2)*.07;g.rotation.y+=0;},sound:190};
 }
 function buildJelly(P){
   const dome=new THREE.SphereGeometry(1,80,44,0,Math.PI*2,0,Math.PI*.56);const dp=dome.attributes.position;
@@ -118,7 +134,7 @@ function buildJelly(P){
   const kvf=(x,y)=>1+70*Math.exp(-(-.1-y)*3.4);
   const wv=(amp,fr)=>(x,y,z,t,f)=>{const s=clamp((-.1-y)/2.4,0,1);f[0]=amp*s*Math.sin(fr*t-y*3+x*2);f[2]=amp*s*Math.cos(fr*t*.8-y*2.6+z*2);};
   const pt=new Jelly(prep2(tubes),{mat:jmat({opacity:.9,emissive:P.t1,ei:.18,env:.9,sh:0}),k:7,kn:75,c:1.6,kv:kvf,wave:wv(5,2.2),order:1}),pa=new Jelly(prep2(arms),{mat:jmat({opacity:.92,emissive:P.a,ei:.2,env:.9,sh:0}),k:9,kn:70,c:1.7,kv:kvf,wave:wv(4,2.4),order:1});
-  return{parts:[pc,pa,pt,pd],anchors:[],extra:[],size:[3.2,4.6],el:.05,idle:(t,g)=>{const p=Math.sin(t*2.2);g.position.y=.95+Math.sin(t*1.1)*.18;g.scale.set(1+p*.025,1-p*.03,1+p*.025);},sound:330,yBase:.45};
+  return{parts:[pc,pa,pt,pd],anchors:[],extra:[],acts:[['Pulse',()=>{R.vel.y=5;cur.parts.forEach(p=>{for(let i=0;i<p.n;i++)p.v[i*3+1]-=p.base[i*3+1]>-.2?3:0;});boing(380,.1);}],['Twirl',()=>{yawV=.6;cur.parts.forEach(p=>p.kick(6));boing(300,.08);}]],size:[3.2,4.6],el:.05,idle:(t,g)=>{const p=Math.sin(t*2.2);g.position.y=.95+Math.sin(t*1.1)*.18;g.scale.set(1+p*.025,1-p*.03,1+p*.025);},sound:330,yBase:.45};
 }
 function buildIsland(P){
   const W=3.8,Hh=1.5,g=new THREE.BoxGeometry(W,Hh,W,76,12,76).toNonIndexed();const p=g.attributes.position,top=Hh/2,wl=top-.14;
@@ -138,7 +154,7 @@ function buildIsland(P){
   [[.7,-1.2,1.4],[1.3,-.5,1.2],[1.6,-.9,1.3],[.2,-1.4,1.2],[-.7,-1.1,1.4]].forEach(([x,z,s])=>{if(hf(x,z)>.5)tree(x,z,s);});
   const hut=new THREE.Group(),hb=new THREE.Mesh(new THREE.BoxGeometry(.3,.2,.26),solid(0xf1e0c2)),hr=new THREE.Mesh(new THREE.ConeGeometry(.26,.2,4),solid(0xe5533c));hb.position.y=.1;hr.position.y=.3;hr.rotation.y=Math.PI/4;hut.add(hb,hr);extras.push(hut);anchors.push(anchor(pb,.15,wl+hf(.15,.35),.35,hut));
   const boat=new THREE.Group(),bh=new THREE.Mesh(new THREE.SphereGeometry(.14,12,8,0,6.283,Math.PI/2,Math.PI/2),solid(0xff7a3d)),bs=new THREE.Mesh(new THREE.ConeGeometry(.1,.26,3),solid(0xffffff));bh.scale.set(1.6,.8,.8);bh.rotation.x=Math.PI;bs.position.y=.2;boat.add(bh,bs);extras.push(boat);anchors.push(anchor(pb,-1.1,wl,1.0,boat));
-  return{parts:[pb],anchors,extra:extras,size:[4.9,3.9],el:.6,idle:(t,g)=>{g.position.y=Math.sin(t*1.3)*.04;},sound:110,bobBoat:boat,rest:{}};
+  return{parts:[pb],anchors,extra:extras,acts:[['Wave',()=>{cur.parts.forEach(p=>{for(let i=0;i<p.n;i++)if(p.base[i*3+1]>.5)p.v[i*3+1]+=6*Math.sin(p.base[i*3]*4);});boing(150,.1);}],['Quake',()=>{cur.parts.forEach(p=>p.kick(12));R.vel.set(0,2.5,0);boing(70,.18);}]],size:[4.9,3.9],el:.6,idle:(t,g)=>{g.position.y=Math.sin(t*1.3)*.04;},sound:110,bobBoat:boat,rest:{}};
 }
 const DEFS={melon:{name:'Watermelon',build:buildMelon},shark:{name:'Shark',build:buildShark},jelly:{name:'Jellyfish',build:buildJelly},island:{name:'Island',build:buildIsland}};
 const ICONS={
@@ -152,10 +168,16 @@ let cur=null,curKey='melon',palIdx={melon:0,shark:0,jelly:0,island:0},paused=fal
 const rig=new THREE.Group();scene.add(rig);
 const R={pos:new THREE.Vector3(),vel:new THREE.Vector3(),scale:0,sv:0,tgt:new THREE.Vector3(),grab:false,acc:new THREE.Vector3()};
 function clearRig(){while(rig.children.length)rig.remove(rig.children[0]);}
+function vol(p){const a=p.geo.index.array,b=p.base;let v=0;for(let i=0;i<a.length;i+=3){const x=a[i]*3,y=a[i+1]*3,z=a[i+2]*3;v+=b[x]*(b[y+1]*b[z+2]-b[y+2]*b[z+1])-b[x+1]*(b[y]*b[z+2]-b[y+2]*b[z])+b[x+2]*(b[y]*b[z+1]-b[y+1]*b[z]);}return Math.abs(v)/6;}
+function stats(){if(!cur)return;const ml=Math.round(cur.vol*125);$('#stats').textContent='Mass '+Math.round(ml*1.04)+' g   Volume '+ml+' ml   Cuts '+cuts;}
+function applyFlags(){if(!cur)return;cur.parts.forEach(p=>{p.mesh.material.wireframe=showMesh;const m=p.mesh.material;if(!m.emissive)return;const e=m.userData.e0||(m.userData.e0={c:m.emissive.clone(),i:m.emissiveIntensity});if(night){m.emissive.set(PAL[curKey][palIdx[curKey]].acc);m.emissiveIntensity=Math.max(.5,e.i*2.2);}else{m.emissive.copy(e.c);m.emissiveIntensity=e.i;}});
+  key.intensity=night?.35:1.6;rim.intensity=night?.4:1.1;renderer.toneMappingExposure=night?1.15:1;
+  const P=PAL[curKey][palIdx[curKey]],rs=document.documentElement.style;if(night){rs.setProperty('--b1','#1a1f55');rs.setProperty('--b2','#070a24');rs.setProperty('--ink','#eaeaff');}else{rs.setProperty('--b1',P.bg[0]);rs.setProperty('--b2',P.bg[1]);rs.setProperty('--ink',P.ink);}
+  document.body.classList.toggle('night',night);$('#cMesh').classList.toggle('on',showMesh);$('#cNight').classList.toggle('on',night);$('#cSlow').classList.toggle('on',slow);}
 function show(key,keepYaw){
   curKey=key;const P=PAL[key][palIdx[key]],o=DEFS[key].build(P);clearRig();
   const inner=new THREE.Group();rig.add(inner);o.parts.forEach(p=>inner.add(p.mesh));(o.extra||[]).forEach(e=>inner.add(e));o.inner=inner;cur=o;
-  FIT={w:o.size[0],h:o.size[1],el:o.el||.1};fit();
+  o.vol=vol(o.parts[o.parts.length>1&&key==='melon'?1:0]);cuts=0;FIT={w:o.size[0],h:o.size[1],el:o.el||.1};fit();
   const rs=document.documentElement.style;rs.setProperty('--b1',P.bg[0]);rs.setProperty('--b2',P.bg[1]);rs.setProperty('--ink',P.ink);rs.setProperty('--acc',P.acc);
   $('#title').innerHTML=DEFS[key].name+' <i>Jelly.</i>';
   document.querySelectorAll('.d').forEach(b=>b.classList.toggle('on',b.dataset.k===key));
@@ -163,6 +185,8 @@ function show(key,keepYaw){
   document.querySelectorAll('.dot').forEach(b=>b.onclick=()=>{palIdx[key]=+b.dataset.i;show(key);});
   if(!keepYaw){yaw=.5;yawV=0;}R.scale=.02;R.sv=0;R.pos.set(0,0,0);R.vel.set(0,0,0);
   shadow.scale.set(o.size[0]*.9,o.size[0]*.55,1);
+  $('#acts').innerHTML=o.acts.map((a,i)=>'<button class="act" data-i="'+i+'">'+a[0]+'</button>').join('');document.querySelectorAll('.act').forEach(b=>b.onclick=()=>{ac();cur.acts[+b.dataset.i][1]();});
+  applyFlags();stats();
 }
 const dock=$('#dock');Object.keys(DEFS).forEach(k=>{const b=document.createElement('button');b.className='d';b.dataset.k=k;b.setAttribute('aria-label',DEFS[k].name);b.innerHTML=ICONS[k];b.onclick=()=>{if(k!==curKey){show(k);boing(160,.08);}};dock.appendChild(b);});
 
@@ -171,27 +195,38 @@ const ray=new THREE.Raycaster(),nd=new THREE.Vector2(),plane=new THREE.Plane(new
 const meshes=()=>cur.parts.map(p=>p.mesh);
 function aimAt(e){nd.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(nd,camera);}
 function hitTest(){rig.updateMatrixWorld(true);const h=ray.intersectObjects(meshes(),false);return h.length?h[0]:null;}
-let D=null;
+let D=null,tool='poke';const slice=$('#slice'),sline=$('#sline');
 function pokeAll(pt,amp,rad,dt){const dir=ray.ray.direction;cur.parts.forEach(p=>p.poke(pt,dir,amp,rad,dt));}
-canvas.addEventListener('pointerdown',e=>{if(paused)return;canvas.setPointerCapture(e.pointerId);aimAt(e);const h=hitTest();ac();
+canvas.addEventListener('pointerdown',e=>{if(paused)return;canvas.setPointerCapture(e.pointerId);ac();
+  if(tool==='knife'){D={knife:true,x:e.clientX,y:e.clientY,x1:e.clientX,y1:e.clientY};sline.setAttribute('x1',e.clientX);sline.setAttribute('y1',e.clientY);sline.setAttribute('x2',e.clientX);sline.setAttribute('y2',e.clientY);slice.classList.add('on');return;}
+  aimAt(e);const h=hitTest();
   if(h){D={x:e.clientX,y:e.clientY,hit:h.point.clone(),moved:false,grab:false,id:e.pointerId};pokeAll(h.point,4.2,.55);boing(cur.sound*(.85+Math.random()*.3));}
   else D={x:e.clientX,y:e.clientY,orbit:true,lx:e.clientX,id:e.pointerId};});
-canvas.addEventListener('pointermove',e=>{if(!D)return;aimAt(e);
+canvas.addEventListener('pointermove',e=>{if(!D)return;if(D.knife){D.x1=e.clientX;D.y1=e.clientY;sline.setAttribute('x2',e.clientX);sline.setAttribute('y2',e.clientY);return;}aimAt(e);
   if(D.orbit){yawV=(e.clientX-D.lx)*.012;yaw+=yawV;D.lx=e.clientX;return;}
   if(!D.grab&&Math.hypot(e.clientX-D.x,e.clientY-D.y)>10){D.grab=true;ray.ray.intersectPlane(plane,pp);D.off=pp.clone().sub(R.pos);}
   if(D.grab){ray.ray.intersectPlane(plane,pp);R.tgt.copy(pp).sub(D.off);R.tgt.x=clamp(R.tgt.x,-2.6,2.6);R.tgt.y=clamp(R.tgt.y,-1.5,1.8);R.grab=true;}
   else{const h=hitTest();if(h)D.hit.copy(h.point);}});
-const up=()=>{D=null;R.grab=false;R.tgt.set(0,0,0);};canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+function swish(){if(muted||!ac())return;const t=AC.currentTime,n=AC.sampleRate*.25,b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const s=AC.createBufferSource();s.buffer=b;const f=AC.createBiquadFilter();f.type='bandpass';f.Q.value=2;f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(5200,t+.2);const g=AC.createGain();g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);s.connect(f);f.connect(g);g.connect(AC.destination);s.start(t);}
+const up=()=>{if(D&&D.knife){const L=Math.hypot(D.x1-D.x,D.y1-D.y);slice.classList.remove('on');if(L>30){rig.updateMatrixWorld(true);camera.updateMatrixWorld(true);let any=false;cur.parts.forEach(p=>{if(p.cut(D.x,D.y,D.x1,D.y1,camera))any=true;});swish();if(any){cuts++;stats();boing(cur.sound*.7,.1);flash(D);}}}D=null;R.grab=false;R.tgt.set(0,0,0);};
+function flash(d){const l=$('#sflash');l.setAttribute('x1',d.x);l.setAttribute('y1',d.y);l.setAttribute('x2',d.x1);l.setAttribute('y2',d.y1);l.style.transition='none';l.style.opacity=1;requestAnimationFrame(()=>requestAnimationFrame(()=>{l.style.transition='opacity .5s';l.style.opacity=0;}));}canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
 $('#snd').onclick=()=>{muted=!muted;$('#sndw').style.opacity=muted?0:1;ac();};
 $('#pause').onclick=()=>{paused=!paused;$('#p1').setAttribute('width',paused?'4':'3.4');$('#p2').setAttribute('x',paused?'9':'11.6');};
-$('#reset').onclick=()=>{show(curKey,true);boing(200,.08);};
+const doReset=()=>{show(curKey,true);boing(200,.08);};$('#reset').onclick=doReset;$('#reset2').onclick=doReset;
+function setTool(t){tool=t;$('#tPoke').classList.toggle('on',t==='poke');$('#tKnife').classList.toggle('on',t==='knife');canvas.style.cursor=t==='knife'?'crosshair':'';$('#sub').textContent=t==='knife'?'Drag across the jelly to slice it. Pieces fall away. Tap Reset to put it back.':'Poke it. Press and drag to fling it around. Drag the empty space to spin it.';}
+$('#tPoke').onclick=()=>setTool('poke');$('#tKnife').onclick=()=>setTool('knife');
 $('#shake').onclick=()=>{ac();cur.parts.forEach(p=>p.kick(14));R.vel.set(rnd(-4,4),rnd(2,5),0);boing(cur.sound*1.2,.1);};
+$('#cSlow').onclick=()=>{slow=!slow;applyFlags();};$('#cMesh').onclick=()=>{showMesh=!showMesh;applyFlags();};$('#cNight').onclick=()=>{night=!night;applyFlags();};
+$('#light').oninput=e=>{const a=e.target.value*Math.PI/180;key.position.set(Math.sin(a)*5,5,Math.cos(a)*5);};
+addEventListener('wheel',e=>{zoom=clamp(zoom*(1+e.deltaY*.0012),.45,1.6);fit();},{passive:true});
+const tps=new Map();let pd0=0;canvas.addEventListener('pointerdown',e=>{tps.set(e.pointerId,[e.clientX,e.clientY]);if(tps.size===2){const [a,b]=[...tps.values()];pd0=Math.hypot(a[0]-b[0],a[1]-b[1]);D=null;}});canvas.addEventListener('pointermove',e=>{if(!tps.has(e.pointerId))return;tps.set(e.pointerId,[e.clientX,e.clientY]);if(tps.size===2&&pd0){const [a,b]=[...tps.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom=clamp(zoom*pd0/d,.45,1.6);pd0=d;fit();}});const tpu=e=>{tps.delete(e.pointerId);pd0=0;};canvas.addEventListener('pointerup',tpu);canvas.addEventListener('pointercancel',tpu);
+$('#more').onclick=()=>$('#panel').classList.toggle('open');
 $('#firm').oninput=e=>{ks=e.target.value/100;};$('#wob').oninput=e=>{cs=100/e.target.value;};
 
 // ---------- loop ----------
 let last=performance.now(),T=0,ext=[0,0,0];
 function frame(now){
-  const dt=Math.min(.033,(now-last)/1000);last=now;
+  const dt=Math.min(.033,(now-last)/1000)*(slow?.25:1);last=now;boost=Math.max(0,boost-dt*.5);
   if(!paused&&cur){T+=dt;
     // rig spring (fling and return)
     const grab=R.grab,K=grab?70:26,Cd=grab?10:3.6;R.acc.copy(R.tgt).sub(R.pos).multiplyScalar(K).addScaledVector(R.vel,-Cd);R.vel.addScaledVector(R.acc,dt);R.pos.addScaledVector(R.vel,dt);
@@ -200,7 +235,7 @@ function frame(now){
     rig.position.copy(R.pos);rig.scale.setScalar(Math.max(.01,R.scale));rig.rotation.z=-R.vel.x*.035;rig.rotation.x=R.vel.y*.02;
     cur.inner.rotation.y=yaw;cur.idle(T,cur.inner);
     // holding the press: push gently while the finger stays down
-    if(D&&!D.orbit&&!D.grab){ray.setFromCamera(nd,camera);const h=hitTest();if(h){D.hit.copy(h.point);pokeAll(h.point,26,.6,dt);}}
+    if(D&&!D.knife&&!D.orbit&&!D.grab){ray.setFromCamera(nd,camera);const h=hitTest();if(h){D.hit.copy(h.point);pokeAll(h.point,26,.6,dt);}}
     // jelly reacts to the whole body being accelerated
     const ca=Math.cos(yaw),sa=Math.sin(yaw);ext[0]=(R.acc.x*ca-R.acc.z*sa)*.55;ext[1]=R.acc.y*.55;ext[2]=(R.acc.x*sa+R.acc.z*ca)*.55;
     const sub=2,h=dt/sub;for(let s=0;s<sub;s++)cur.parts.forEach(p=>p.step(h,T,ks,cs,ext));

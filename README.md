@@ -11,6 +11,10 @@ Four soft, wobbly jelly toys you can poke, fling and spin: a watermelon, a shark
 
 Each jelly is a mesh whose points sit on springs, so it wobbles for real instead of playing a canned animation.
 
+## Tools
+
+Knife (drag across a jelly to slice it, pieces fall away), a labelled Reset, quarter speed, Mesh view, Night (lights out), Light angle, scroll or pinch to zoom, a live Mass / Volume / Cuts line, and two actions per jelly (Squash and Roll, Swish and Bite, Pulse and Twirl, Wave and Quake).
+
 ## Copyright
 © 2026 Huba Rahman. All rights reserved. Do not copy, reuse or sell.
 

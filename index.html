@@ -12,22 +12,29 @@
 </head>
 <body>
 <canvas id="gl"></canvas>
+<svg id="slice"><line id="sline" /><line id="sflash" /></svg>
 <header id="top">
   <h1 id="title">Watermelon <i>Jelly.</i></h1>
   <p id="sub">Poke it. Press and drag to fling it around. Drag the empty space to spin it.</p>
 </header>
 <div id="tools">
   <button class="tb" id="snd" aria-label="Sound on or off"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z"/><path id="sndw" d="M13.5 7a4.5 4.5 0 0 1 0 6"/></svg></button>
+  <button class="tb" id="more" aria-label="More controls"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2" fill="currentColor"/><circle cx="13" cy="14" r="2" fill="currentColor"/></svg></button>
   <button class="tb" id="pause" aria-label="Pause"><svg viewBox="0 0 20 20" fill="currentColor"><rect id="p1" x="5" y="4" width="3.4" height="12" rx="1.2"/><rect id="p2" x="11.6" y="4" width="3.4" height="12" rx="1.2"/></svg></button>
   <button class="tb" id="reset" aria-label="Reset"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a6 6 0 1 0 2-4.5M4 3.5v3h3"/></svg></button>
 </div>
 <aside id="panel">
-  <div class="row"><span>Colour</span><div id="sw"></div></div>
+  <div class="row"><span>Tool</span><div class="seg"><button id="tPoke" class="on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v3.5A5 5 0 0 1 11 18H10a5 5 0 0 1-4-2l-2-3a1.5 1.5 0 0 1 2.4-1.7L7 13"/></svg>Poke</button><button id="tKnife"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L15.5 4.5a2 2 0 0 1 3 .4c0 5-4 9-9 9.1L3 17z"/><path d="M6.5 13.5l2 2"/></svg>Knife</button></div></div>
+  <div class="more"><div class="row"><span>Colour</span><div id="sw"></div></div>
   <label class="row"><span>Firmness</span><input id="firm" type="range" min="25" max="190" value="100"></label>
   <label class="row"><span>Wobble</span><input id="wob" type="range" min="20" max="200" value="100"></label>
-  <button class="shake" id="shake">Shake it</button>
+  <label class="row"><span>Light angle</span><input id="light" type="range" min="-180" max="180" value="-30"></label>
+  <div class="chips"><button class="chip" id="cSlow">&frac14; speed</button><button class="chip" id="cMesh">Mesh</button><button class="chip" id="cNight">Night</button></div>
+  <div id="acts" class="acts"></div></div>
+  <div class="btns"><button class="shake" id="shake">Shake it</button><button class="resetb" id="reset2"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a6 6 0 1 0 2-4.5M4 3.5v3h3"/></svg>Reset</button></div>
 </aside>
 <nav id="dock"></nav>
+<div id="stats"></div>
 <footer>© 2026 Huba Rahman · <a href="https://hubarahman2001-lab.github.io/portfolio/">See more of my work</a></footer>
 <script type="module" src="app.js"></script>
 </body>
