@@ -69,3 +69,6 @@ body.night #panel{background:rgba(18,22,70,.6)}body.night .seg button,body.night
 #tPoke{min-height:44px;}
 #tKnife{min-height:44px;}
 #tPull{min-height:44px;}
+
+/* no visible scroll bars (scrolling still works) */
+*{scrollbar-width:none}*::-webkit-scrollbar{display:none}
