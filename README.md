@@ -13,7 +13,7 @@ Each jelly is a mesh whose points sit on springs, so it wobbles for real instead
 
 ## Tools
 
-Knife (drag across a jelly to slice it, pieces fall away), a labelled Reset, quarter speed, Mesh view, Night (lights out), Light angle, scroll or pinch to zoom, a live Mass / Volume / Cuts line, and two actions per jelly (Squash and Roll, Swish and Bite, Pulse and Twirl, Wave and Quake).
+Nine jellies: watermelon, shark, jellyfish, island, blue whale, crab, hammerhead, squid and a Viking fjord block. Tools: Poke, Knife (slice it, pieces fall away), Pull (grab any part and stretch it), a labelled Reset, quarter speed, Mesh view, Night (lights out), Plate, Front view, Light angle, scroll or pinch to zoom, and a live Mass / Volume / Cuts / Fed line. Every jelly has its own actions (for example Squash, Swish, Spout, Snap, Jet, Ink, Quake) plus Twist and Feed (drop pearls into it).
 
 ## Copyright
 © 2026 Huba Rahman. All rights reserved. Do not copy, reuse or sell.

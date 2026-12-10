@@ -59,3 +59,7 @@ footer{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom)
 body.night #panel{background:rgba(18,22,70,.6)}body.night .seg button,body.night .chip{background:rgba(255,255,255,.14);color:#eaeaff}body.night .seg button.on,body.night .chip.on,body.night .resetb{background:#eaeaff;color:#12163f}body.night .act{background:transparent}
 .act{flex:1 1 84px;white-space:nowrap}
 @media(max-width:640px){h1{font-size:25px}}
+#dock{max-width:96vw;overflow-x:auto;scrollbar-width:none}#dock::-webkit-scrollbar{display:none}.d{flex:0 0 auto}
+@media(max-width:640px){.d{width:40px;height:40px;border-radius:15px 15px 5px 15px}.d svg{width:30px;height:30px}#dock{gap:4px;padding:7px}}
+.seg button{font-size:12px;gap:4px}
+.act{padding:9px 6px;font-size:12px;flex:1 1 60px}.seg button{padding:9px 4px}
