@@ -22,3 +22,6 @@ Three.js (MIT licence, see `vendor/THREE-LICENSE.txt`) is bundled in `vendor/`. 
 
 ## Design resources used
 Checked on 10 Dec 2026 against the free design skills saved in the tool book, read in full: Emil Kowalski's animation review rules (strong ease-out curves, no animation from scale 0, no ease-in on UI, press scale 0.97, reduced motion respected) and Charles' design-principles floors (44px touch targets, 12px minimum text, 16px inputs, hover effects only on real pointers, visible focus, pinch-zoom never locked). Plus the house rules in RULEBOOK.md: drawn SVG icons instead of emoji, self-hosted fonts, its own look.
+
+## Playing with cut pieces
+After a cut, each loose piece can be picked up with Poke: press on it, drag it anywhere, let go and it drops or flies off by itself. Pieces keep resting on the floor.
