@@ -69,9 +69,11 @@ class Jelly{
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(keep),1));this.n=n2;this.base=base;this.d=d;this.v=vv;this.kv=kv;this.loose=loose;this.tmp=new Float32Array(n2*3);this.buildAdj();g.computeBoundingSphere();g.boundingSphere.radius*=1.6;
     const par=new Int32Array(n2);for(let i=0;i<n2;i++)par[i]=i;const fd=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;};
     for(let i=0;i<keep.length;i+=3){const a=fd(keep[i]),b=fd(keep[i+1]),c=fd(keep[i+2]);par[b]=a;par[c]=a;}
-    const comp=new Map();for(let i=0;i<n2;i++){if(this.off[i+1]===this.off[i])continue;const r=fd(i);let c=comp.get(r);if(!c){c={s:0,n:0,ids:[]};comp.set(r,c);}c.s+=sd2[i];c.n++;c.ids.push(i);}
+    const comp=new Map();for(let i=0;i<n2;i++){if(this.off[i+1]===this.off[i])continue;const r=fd(i);let c=comp.get(r);if(!c){c={s:0,n:0,ids:[],t:0};comp.set(r,c);}c.s+=sd2[i];c.n++;c.ids.push(i);if(i>=n)c.t=1;}
+    // only pieces the knife actually touched can fall; other legs, claws and fins stay where they are
+    for(const [k,c] of [...comp])if(!c.t)comp.delete(k);
     const nx=-dy/len,ny=dx/len,fall=Math.abs(ny)>.25?Math.sign(ny):Math.sign(nx)||1;let onFall=0,total=0;comp.forEach(c=>{total++;if(c.s/c.n*fall>0||c.n<14)onFall++;});
-    comp.forEach(c=>{const side=Math.sign(c.s/c.n)||1,drop=(side*fall>0||c.n<14)&&onFall<total;let lo=1e9;for(const i of c.ids)lo=Math.min(lo,this.base[i*3+1]+this.d[i*3+1]);const air=this.floor!==undefined&&lo>this.floor+.05;for(const i of c.ids){if(drop||air)this.loose[i]=1;this.v[i*3]+=side*nx*2.2;this.v[i*3+1]+=side*(-ny)*2.2;}});
+    comp.forEach(c=>{const side=Math.sign(c.s/c.n)||1,drop=(side*fall>0||c.n<14)&&onFall<total;let lo=1e9;for(const i of c.ids)lo=Math.min(lo,this.base[i*3+1]+this.d[i*3+1]);const air=this.floor!==undefined&&lo>this.floor+.05;for(const i of c.ids){if(drop||air)this.loose[i]=1;this.v[i*3]+=side*nx*.7;this.v[i*3+1]+=side*(-ny)*.7;}});
     this.cs=[];comp.forEach(c=>{if(this.loose[c.ids[0]])this.cs.push({ids:c.ids,vy:0});});
     return true;}
   nearest(x,y,z){let b=0,bd=1e9;for(let i=0;i<this.n;i++){const dx=this.base[i*3]-x,dy=this.base[i*3+1]-y,dz=this.base[i*3+2]-z,d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;b=i;}}return b;}
@@ -82,6 +84,12 @@ class Jelly{
     for(let i=0;i<n;i++){let bd=1e9,bj=0;const x=b[i*3],y=b[i*3+1],z=b[i*3+2];for(let j=0;j<pn;j++){const dx=pb[j*3]-x,dy=pb[j*3+1]-y,dz=pb[j*3+2]-z,d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;bj=j;}}map[i]=bj;w[i]=clamp(1-(Math.sqrt(bd)-r0)/(r1-r0),0,1);}
     this.gl={parent,map,w};return this;}
   follow(){const g=this.gl;if(!g)return;const {parent,map,w}=g,d=this.d,v=this.v,pd=parent.d,pv=parent.v;for(let i=0;i<this.n;i++){const k=w[i];if(k<=0)continue;if(parent.loose[map[i]]!==this.loose[i])continue;const m=map[i]*3,q=i*3,kk=Math.min(1,k*1.2);d[q]+=(pd[m]-d[q])*kk;d[q+1]+=(pd[m+1]-d[q+1])*kk;d[q+2]+=(pd[m+2]-d[q+2])*kk;v[q]+=(pv[m]-v[q])*kk;v[q+1]+=(pv[m+1]-v[q+1])*kk;v[q+2]+=(pv[m+2]-v[q+2])*kk;}}
+  // fins follow the body: any fin piece sitting on a fallen body piece falls with it
+  reconcile(){const g=this.gl;if(!g)return;const {parent,map,w}=g,n=this.n;let ch=0;for(let i=0;i<n;i++)if(w[i]>0&&parent.loose[map[i]]&&!this.loose[i]){this.loose[i]=1;ch++;}
+    if(!ch)return;const par=new Int32Array(n);for(let i=0;i<n;i++)par[i]=i;const fd=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;},idx=this.geo.index.array;
+    for(let i=0;i<idx.length;i+=3){const a=fd(idx[i]),b=fd(idx[i+1]),c=fd(idx[i+2]);par[b]=a;par[c]=a;}
+    const comp=new Map();for(let i=0;i<n;i++){if(!this.loose[i]||this.off[i+1]===this.off[i])continue;const r=fd(i);let c=comp.get(r);if(!c){c={ids:[],vy:0};comp.set(r,c);}c.ids.push(i);}
+    this.cs=[...comp.values()];}
   kick(a){for(let i=0;i<this.n*3;i++)this.v[i]+=(Math.random()-.5)*a;}
   pull(lc,wt,rad,dt){const inv=new THREE.Matrix4().copy(this.mesh.matrixWorld).invert(),lt=wt.clone().applyMatrix4(inv),R2=rad*rad,{base,d,v}=this;
     for(let i=0;i<this.n;i++){const ix=i*3,q=((base[ix]-lc.x)**2+(base[ix+1]-lc.y)**2+(base[ix+2]-lc.z)**2)/R2;if(q>4)continue;const w=Math.exp(-q*1.6)*60*dt;
@@ -89,10 +97,10 @@ class Jelly{
   step(dt,t,ks,cs,ext){const {k,kn,c,wave}=this.o,{base,d,v,off,nb,kv,f,loose}=this,K=k*ks,KN=kn*ks,CC=c*cs;
     for(let i=0;i<this.n;i++){const ix=i*3,deg=off[i+1]-off[i];let sx=0,sy=0,sz=0;for(let j=off[i];j<off[i+1];j++){const m=nb[j]*3;sx+=d[m];sy+=d[m+1];sz+=d[m+2];}
       sx=deg?sx/deg-d[ix]:0;sy=deg?sy/deg-d[ix+1]:0;sz=deg?sz/deg-d[ix+2]:0;
-      const ls=loose[i]?0:1,cc=loose[i]?CC*.25:CC,kk=K*kv[i]*ls;let ax=-kk*d[ix]-cc*v[ix]+KN*sx-ext[0],ay=-kk*d[ix+1]-cc*v[ix+1]+KN*sy-ext[1],az=-kk*d[ix+2]-cc*v[ix+2]+KN*sz-ext[2];
-      if(wave){f[0]=f[1]=f[2]=0;wave(base[ix],base[ix+1],base[ix+2],t,f);ax+=f[0];ay+=f[1];az+=f[2];}
+      const ls=loose[i]?0:1,cc=loose[i]?CC*.6:CC,kk=K*kv[i]*ls;let ax=-kk*d[ix]-cc*v[ix]+KN*sx-ext[0],ay=-kk*d[ix+1]-cc*v[ix+1]+KN*sy-ext[1],az=-kk*d[ix+2]-cc*v[ix+2]+KN*sz-ext[2];
+      if(wave&&!loose[i]){f[0]=f[1]=f[2]=0;wave(base[ix],base[ix+1],base[ix+2],t,f);ax+=f[0];ay+=f[1];az+=f[2];}
       v[ix]+=ax*dt;v[ix+1]+=ay*dt;v[ix+2]+=az*dt;}
-    for(let i=0;i<this.n*3;i++)d[i]+=v[i]*dt;
+    for(let i=0;i<this.n*3;i++){let q=v[i];if(q>5)q=v[i]=5;else if(q<-5)q=v[i]=-5;d[i]+=q*dt;if(d[i]>1.4)d[i]=1.4;else if(d[i]<-1.4)d[i]=-1.4;}
     const fl=this.floor;if(fl!==undefined&&this.cs)this.cs.forEach(c=>{let lo=1e9;for(const i of c.ids){const y=base[i*3+1]+d[i*3+1];if(y<lo)lo=y;}c.vy-=22*dt;let sh=c.vy*dt;if(lo+sh<fl){sh=fl-lo;c.vy=c.vy<-1.6?-c.vy*.2:0;for(const i of c.ids){v[i*3]*=.9;v[i*3+2]*=.9;}}for(const i of c.ids)d[i*3+1]+=sh;});}
   commit(){const p=this.geo.attributes.position.array,{base,d}=this;for(let i=0;i<p.length;i++)p[i]=base[i]+d[i];this.geo.attributes.position.needsUpdate=true;this.geo.computeVertexNormals();}
 }
@@ -121,13 +129,34 @@ const PAL={
          {n:'Candy',sw:'#ff8fc4',grass:'#ffb6d9',sand:'#fff0c4',water:'#9ee6ff',deep:'#6aa8ff',rock:'#e8d8f5',bg:['#fff0f8','#ffc3e3'],ink:'#5a1a4a',acc:'#ff5aa8'}]};
 
 function buildMelon(P){
-  const outer=new THREE.IcosahedronGeometry(1,5);outer.scale(1.5,1.2,1.2);const L=C(P.light),D=C(P.dark);
-  colorize(outer,(x,y,z)=>{const ph=Math.atan2(z,y),s=Math.sin(ph*8+Math.sin(x*3.2+ph*2)*.9),t=sm(-.2,.35,s),c=mixc(D,L,t);c.a=lerp(.7,.14,t);return c;},true);
-  const inner=new THREE.IcosahedronGeometry(1,4);inner.scale(1.33,1.04,1.04);const F=C(P.fl),F2=C(P.fl2),S=C(P.seed);
-  colorize(inner,(x,y,z)=>{const n=Math.sin(x*13)*Math.sin(y*13+1.3)*Math.sin(z*13+2.1),r=Math.hypot(x/1.33,y/1.04,z/1.04);let c=mixc(F,F2,sm(.2,.95,r)*.55+Math.sin(x*5+y*3)*.06);return mixc(c,S,sm(.5,.62,n));});
-  const po=new Jelly(outer,{mat:jmat({opacity:1,env:1,sh:0}),k:30,kn:70,c:2.2,order:2}),pi=new Jelly(inner,{mat:jmat({opacity:.98,rough:.25,env:.7,emissive:P.fl,ei:.3,sh:0}),k:24,kn:60,c:2,order:1});
+  const outer=new THREE.IcosahedronGeometry(1,5);outer.scale(1.5,1.2,1.2);const L=mixc(C(P.light),C(P.dark),.3),D=mixc(C(P.dark),C('#0c3a1c'),.5);
+  // real watermelon skin: dark green with wavy lighter stripes and a little speckle
+  colorize(outer,()=>D);
+  const F=C(P.fl),F2=C(P.fl2),S=C(P.seed),v3=c=>`vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`;
+  const mat=jmat({solid:1,rough:.22,env:.9,sh:0});
+  // looking inside a cut piece: pale rind, red flesh and black seeds, drawn on the inside of the skin
+  mat.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvP=position;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vP;\nfloat h31(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}')
+    .replace('#include <color_fragment>',`#include <color_fragment>
+    if(gl_FrontFacing){
+      float ph=atan(vP.z,vP.y);float w=sin(ph*9.+sin(vP.x*2.6+ph*2.)*.8+sin(vP.x*7.)*.15+sin(ph*23.+vP.x*5.)*.18);
+      float t=smoothstep(-.1,.3,w);float sp=h31(floor(vP*46.));
+      diffuseColor.rgb=mix(${v3(D)},${v3(L)},t*.85)*(.93+.07*sp);
+    }else{
+      float r=length(vP/vec3(1.5,1.2,1.2));
+      vec3 fl=mix(${v3(F)}*.82,${v3(F2)},smoothstep(.15,.86,r));
+      fl=mix(fl,vec3(.96,.99,.9),smoothstep(.86,.93,r));fl=mix(fl,vec3(.55,.8,.4),smoothstep(.95,.99,r));
+      vec3 q=vP*vec3(4.6,5.4,5.4);vec3 c=floor(q),f=fract(q)-.5;float sd=9.;
+      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){vec3 o=vec3(float(i),float(j),float(k));vec3 cc=c+o;float hh=h31(cc);if(hh<.45)continue;vec3 jt=vec3(h31(cc+3.1),h31(cc+7.7),h31(cc+1.3))-.5;vec3 d=f-o-jt*.55;d.x*=1.7;sd=min(sd,length(d));}
+      float seed=(1.-smoothstep(.17,.23,sd))*smoothstep(.2,.3,r)*(1.-smoothstep(.62,.7,r));
+      fl*=1.-.12*smoothstep(.0,.3,r)*(1.-smoothstep(.3,.5,r));
+      diffuseColor.rgb=mix(fl,${v3(S)}*.55,seed);
+    }`);};
+  mat.customProgramCacheKey=()=>'melon'+P.fl+P.seed;
+  const po=new Jelly(outer,{mat,k:26,kn:64,c:2.1,order:1});
   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.06,.1,.3,10),new THREE.MeshStandardMaterial({color:0x5c8a1f,roughness:.6}));
-  return{parts:[pi,po],anchors:[anchor(po,0,1.2,0,stem,[0,.1,0])],extra:[stem],acts:[['Squash',()=>{cur.parts.forEach(p=>{for(let i=0;i<p.n;i++)p.v[i*3+1]-=p.base[i*3+1]>0?7:2;});R.vel.y=-3;boing(120,.14);}],['Roll',()=>{yawV=.35;cur.parts.forEach(p=>p.kick(5));boing(220,.08);}]],size:[3.3,2.7],el:.12,idle:(t,g)=>{g.position.y=Math.sin(t*1.4)*.05;},sound:140,mass:'Mass 2.8 kg'};
+  return{parts:[po],anchors:[anchor(po,0,1.2,0,stem,[0,.1,0])],extra:[stem],acts:[['Squash',()=>{cur.parts.forEach(p=>{for(let i=0;i<p.n;i++)p.v[i*3+1]-=p.base[i*3+1]>0?7:2;});R.vel.y=-3;boing(120,.14);}],['Roll',()=>{yawV=.35;cur.parts.forEach(p=>p.kick(5));boing(220,.08);}]],size:[3.3,2.7],el:.12,idle:(t,g)=>{g.position.y=Math.sin(t*1.4)*.05;},sound:140,mass:'Mass 2.8 kg'};
 }
 function buildShark(P){
   const U=140,V=40,pos=[],idx=[],T=C(P.top),B=C(P.bot),FN=C(P.fin),dark=C('#173a73'),col=[];
@@ -350,7 +379,7 @@ canvas.addEventListener('pointermove',e=>{if(!D)return;if(D.knife){D.x1=e.client
   if(D.grab){ray.ray.intersectPlane(plane,pp);R.tgt.copy(pp).sub(D.off);R.tgt.x=clamp(R.tgt.x,-2.6,2.6);R.tgt.y=clamp(R.tgt.y,0,1.8);R.grab=true;}
   else{const h=hitTest();if(h)D.hit.copy(h.point);}});
 function swish(){if(muted||!ac())return;const t=AC.currentTime,n=AC.sampleRate*.25,b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const s=AC.createBufferSource();s.buffer=b;const f=AC.createBiquadFilter();f.type='bandpass';f.Q.value=2;f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(5200,t+.2);const g=AC.createGain();g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);s.connect(f);f.connect(g);g.connect(AC.destination);s.start(t);}
-const up=()=>{if(D&&D.knife){const L=Math.hypot(D.x1-D.x,D.y1-D.y);slice.classList.remove('on');if(L>30){rig.updateMatrixWorld(true);camera.updateMatrixWorld(true);let any=false;cur.parts.forEach(p=>{if(p.cut(D.x,D.y,D.x1,D.y1,camera))any=true;});swish();if(any){cuts++;stats();boing(cur.sound*.7,.1);flash(D);}}}D=null;R.grab=false;R.tgt.set(0,0,0);};
+const up=()=>{if(D&&D.knife){const L=Math.hypot(D.x1-D.x,D.y1-D.y);slice.classList.remove('on');if(L>30){rig.updateMatrixWorld(true);camera.updateMatrixWorld(true);let any=false;cur.parts.forEach(p=>{if(p.cut(D.x,D.y,D.x1,D.y1,camera))any=true;});cur.parts.forEach(p=>p.reconcile&&p.reconcile());swish();if(any){cuts++;stats();boing(cur.sound*.7,.1);flash(D);}}}D=null;R.grab=false;R.tgt.set(0,0,0);};
 function flash(d){const l=$('#sflash');l.setAttribute('x1',d.x);l.setAttribute('y1',d.y);l.setAttribute('x2',d.x1);l.setAttribute('y2',d.y1);l.style.transition='none';l.style.opacity=1;requestAnimationFrame(()=>requestAnimationFrame(()=>{l.style.transition='opacity .5s';l.style.opacity=0;}));}canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
 $('#snd').onclick=()=>{muted=!muted;$('#sndw').style.opacity=muted?0:1;ac();};
 $('#pause').onclick=()=>{paused=!paused;$('#p1').setAttribute('width',paused?'4':'3.4');$('#p2').setAttribute('x',paused?'9':'11.6');};
@@ -386,7 +415,7 @@ function frame(now){
     if(D&&!D.knife&&!D.pull&&!D.orbit&&!D.grab){ray.setFromCamera(nd,camera);const h=hitTest();if(h){D.hit.copy(h.point);pokeAll(h.point,26,.6,dt);}}
     // jelly reacts to the whole body being accelerated
     const ca=Math.cos(yaw),sa=Math.sin(yaw);ext[0]=(R.acc.x*ca-R.acc.z*sa)*.55;ext[1]=R.acc.y*.55;ext[2]=(R.acc.x*sa+R.acc.z*ca)*.55;
-    const sub=2,h=dt/sub;for(let s=0;s<sub;s++)cur.parts.forEach(p=>p.step(h,T,ks,cs,ext));
+    const sub=4,h=dt/sub;for(let s=0;s<sub;s++)cur.parts.forEach(p=>p.step(h,T,ks,cs,ext));
     cur.parts.forEach(p=>p.follow());
     cur.parts.forEach(p=>p.commit());
     cur.anchors.forEach(a=>{const i=a.vi*3,p=a.part;a.mesh.position.set(p.base[i]+p.d[i]+a.off[0],p.base[i+1]+p.d[i+1]+a.off[1],p.base[i+2]+p.d[i+2]+a.off[2]);});
