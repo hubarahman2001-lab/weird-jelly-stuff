@@ -13,7 +13,7 @@ Each jelly is a mesh whose points sit on springs, so it wobbles for real instead
 
 ## Tools
 
-Nine jellies: watermelon, shark, jellyfish, island, blue whale, crab, hammerhead, squid and a Viking fjord block. Tools: Poke, Knife (slice it, pieces fall away), Pull (grab any part and stretch it), a labelled Reset, quarter speed, Mesh view, Night (lights out), Plate, Front view, Light angle, scroll or pinch to zoom, and a live Mass / Volume / Cuts / Fed line. Every jelly has its own actions (for example Squash, Swish, Spout, Snap, Jet, Ink, Quake) plus Twist and Feed (drop pearls into it).
+Ten jellies: watermelon, shark, jellyfish, island, tropical beach, blue whale, crab, hammerhead, squid and a Viking fjord block. Every jelly sits on a floor with a soft shadow, drops and bounces back down when you let go, and faces you (use Face me and Turn in the panel to move it round). Fins, arms and legs are glued to the body so they never drift apart. Tools: Poke, Knife (a clean straight slice; the pieces drop onto the floor and rest there), Pull (grab any part and stretch it), a labelled Reset, quarter speed, Mesh view, Night (lights out), Plate, Front view, Light angle, scroll or pinch to zoom, and a live Mass / Volume / Cuts / Fed line. Every jelly has its own actions (for example Squash, Swish, Spout, Snap, Jet, Ink, Quake) plus Twist and Feed (drop pearls into it).
 
 ## Copyright
 © 2026 Huba Rahman. All rights reserved. Do not copy, reuse or sell.
